@@ -1270,5 +1270,69 @@ Before that I will develop the local register bank module, which should run at r
 
 
 
+## 24 Nov 2026
 
+Returned from holiday, will now drafting the local register bank manager following my last chip 4 design.
+
+It should run on 2 different clock domains, the refclk domain and the clk40m domain.
+
+About the commands that can be generated from this module
+
+```
+                         local bank (refclk)                                    clk40m
+  AHB-lite ──► decode ──► local cmd reg ─┐
+                                         ├─OR─► acq_start_req ──► cmd_toggle_cdc ──► cmd_acq_start
+ glb_acq_start ──────────────────────────┘
+
+  AHB-lite ──► local cmd reg ─┐
+                              ├─OR─► chn_rst_req ─(idle?)─► cmd_toggle_cdc ──► soft-reset generator
+ glb_chn_reset ───────────────┘
+
+ AHB-lite ──► local cmd reg ──────────► apply_mask_req ───► cmd_toggle_cdc ──► cmd_apply_mask
+
+ glb_reconfig ────────────────────────► reconfig_req ─────► cmd_toggle_cdc ──► global_reconfig
+
+ blk_enable reg ─┐
+                 ├─AND─► blk_en_ref ──► 2-FF sync ─────────────────────────────► eff_enable
+ glb_enable ─────┘
+
+ glb_mode, glb_nmax ═══════════════ quasi-static, passed straight through ═════► mode, NMAX
+ ```
+
+From the flow, I will implement both a global level and register level of commands for both image acquisition start and channel reset.
+
+Both the global level and bank register level of command live in the refclk clock domain, so it should not be a problem when they get OR-ed or AND-ed at the reg bank module.
+
+Another thing I would need to think about is the assignment for the registers, how many bits do we need for the address and how many bits do we need for the data?
+
+I would probably end up using 16-bit address and 16-bit data but a lot of design will have to use a place holder for it for now.
+
+
+
+## 25 Nov 2026
+
+Working on the structure and coding.....
+
+
+## 26 Nov 2026
+
+The first version is finally up, also got this checked by claude.
+
+There seem to be only very few bugs (wires not connected, bits width not matching, reset polarity wrong etc.)
+
+And it fixed all of them and decided to make the reg bank to read directly from the local event handler for the mission time snapshots.
+
+Its reasoning is sound, what we are reading is a quasi-static bus, so we can directly read them when the conditions are met, and this should be taken care of in software.
+
+```
+   NAME             READING CONDITION
+
+ACQ_START_T           BLK_ENABLED 
+BLK_DISABLE_T         !BLK_ENABLED & !BLK_BUSY
+BLK_ENABLE_T          !BLK_ENABLED & !BLK_BUSY
+```
+
+And it is recommended to read these stamps twice and make sure they are consistent.
+
+I will now run the simulation myself to check the waveform, but it should be okay.
 
