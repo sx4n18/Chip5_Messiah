@@ -1313,6 +1313,39 @@ I would probably end up using 16-bit address and 16-bit data but a lot of design
 
 Working on the structure and coding.....
 
+And the overall strucutre is like this for addressing:
+
+```
+ 15    14 ........ 10   9 ...... 6   5 ........ 0
+[R/W] [  bank ID (5)  ] [reserved ] [ register (6) ]
+```
+
+We are now using 16-bit address for the SPI addressing instead of 8 due to number of components in our design to select.
+
+And within each register bank, we have the following structure for our first design.
+
+```
+// ---------------------------------------------------------------------------
+// Register map (refclk), 0x00-0x3F
+// 0x00       SCRATCH                                                   R/W
+// 0x01       CTRL      [0] local_en [1] link_up                        R/W
+// 0x02       CMD       [0] apply_mask [1] chn_rst [2] acq_start        W (reads 0)
+// 0x03       STATUS    [0] blk_enabled [1] blk_busy [2] mask_busy
+//                      [3] rst_busy [4] acq_busy [5] mask_pend
+//                      [6] reconf_pend [7] cfg_busy                     R
+// 0x04       STICKY    [0] any_rej [1] mask_rej [2] rst_rej [3] acq_rej
+//                      [4] cfg_rej [5] mask_wr_rej  [15:8] fifo_ovf     R/W1C
+// 0x05-0x07  MASK_SHADOW 16/16/8 (writes ignored while mask is in use) R/W
+// 0x0C-0x0E  ACQ_START_T   16/16/13                                    R
+// 0x0F-0x11  BLK_DISABLE_T 16/16/13                                    R
+// 0x12-0x14  BLK_ENABLE_T  16/16/13                                    R
+// ---------------------------------------------------------------------------
+```
+
+This would call for some update to the local event handler.
+1. reconf_pend and mask_pend from local event hanlder should be exposed to local register bank
+2. possibly I need to expose the fifo overflow status out to the sticky flag too
+3. maybe local event handler's FSM state to STATUS?
 
 ## 26 Nov 2026
 
@@ -1335,4 +1368,13 @@ BLK_ENABLE_T          !BLK_ENABLED & !BLK_BUSY
 And it is recommended to read these stamps twice and make sure they are consistent.
 
 I will now run the simulation myself to check the waveform, but it should be okay.
+
+
+## 27 Nov 2026
+
+I have observed the simulation waveform carefully, and it seems the simulation showed correct behaviour as expected.
+
+What happens next will be the update to the local event handler to expose the necessary ports to the register bank.
+
+## 30 Nov 2026
 
