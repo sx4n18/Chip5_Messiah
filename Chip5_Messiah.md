@@ -1344,7 +1344,7 @@ And within each register bank, we have the following structure for our first des
 
 This would call for some update to the local event handler.
 1. reconf_pend and mask_pend from local event hanlder should be exposed to local register bank
-2. possibly I need to expose the fifo overflow status out to the sticky flag too
+2. possibly I need to expose the fifo overflow status out to the sticky flag too, but so far, I have not included fifo_ovf in current version
 3. maybe local event handler's FSM state to STATUS?
 
 ## 26 Nov 2026
@@ -1377,4 +1377,40 @@ I have observed the simulation waveform carefully, and it seems the simulation s
 What happens next will be the update to the local event handler to expose the necessary ports to the register bank.
 
 ## 30 Nov 2026
+
+There are still some slots left unfilled intentionally, because I have not made up my mind about them.
+
+But it will be nice to include in the future.
+
+They are:
+
+```
+0x08-0x0A           MASK_ACTIVE                 40 bits                                     R           read when not busy
+0x0B                CFG_ACTIVE                  [0] mode_1bit [10:1] NMAX [15:11] epoch     R           ..
+```
+
+So the planned system manager will follow similar idea as the local event handler where the settings and configurations will be saved in the register banks, and actual execution and setting update will be carried out by the system manager:
+
+```
+host (SPI) ──► bank 29: PLL / LVDS settings (requested values, shadow)  ─┐
+host (SPI) ──► bank 28: system manager control / status ─────────────────┼──► system manager FSM ──► PLL, LVDS, reset release,
+                                                                         │                           clock gating, glb_enable gating
+host (SPI) ──► bank 30: global control ──────────────────────────────────┘
+```
+
+And I will have the banks managed as below:
+
+```
+Final map
+
+Bank                Purpose
+0–23                local channel banks
+24–26               reserved
+27                  broadcast write to all local banks (optional)
+28                  system manager: control, status, errors, lane summary
+29                  PLL / LVDS settings (requested values, applied by the manager)
+30                  global control: glb_enable request, glb_reconfig, glb_acq_start, glb_sfw_reset, NMAX, mode
+31                  chip info: chip ID, version, scratch, number of lanes, feature bits
+```
+
 
