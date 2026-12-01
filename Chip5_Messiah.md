@@ -1414,3 +1414,93 @@ Bank                Purpose
 ```
 
 
+Also another detail with the clock gating:
+
+We should have the following structure for the clock gating:
+
+![]()
+
+This is because the gating signal needs to be synchronised to target clock domain.
+
+However, if we implement this simply with 2 flops, this may still create some glitch with the gated clock:
+
+![]()
+
+So for this specific task, we should use the provided gating cells, in our case, we could use **GCKESN/P/T/F**
+
+so we may need to manually instantiate and lay them out.
+
+
+## 1 Dec 2026
+
+After some discussing, based on the whole system architecture, we now have a chip bring-up sequence:
+
+1. Powers and clocks
+    - Supply currents are as expected with the chip held in reset. Record them as your reference.
+    - refclk is present and at the right frequency
+2. Reset release and SPI
+
+    - Release the chip reset. refclk logic, the SPI interface and the system manager come out of reset; with auto_boot off, nothing else starts.
+    - Read chip ID and version from bank 31. This proves SPI framing, the read turnaround and the read multiplexer.
+    - Write and read back the scratch register in every bank, using a different value per bank (for example 0x5A00 + bank number). This proves the decoder and catches stuck or swapped address bits.
+    - Try a broadcast write to one local register and confirm that all 24 banks see it.
+
+3. Fixed PLL (300 MHz)
+
+    - Start the fixed PLL through the system manager. Since the PLL has no lock signal, wait the settle time, then read its frequency counter (FREQ_CNT) and check it against the expected value.
+    - Check the divided clock output pin on a scope at the same time. It's independent of the counter, so it cross-checks it.
+
+4. 75 MHz domain and LVDS
+
+    - Release the 75 MHz resets: packet builders, frame FIFOs, link FSMs.
+    - Enable the LVDS drivers. Check the supply current change and the output swing on a scope.
+    - The link FSMs send their training pattern, including each lane's ID.
+
+5. Link alignment on the Zynq
+
+    - Align each lane: bit alignment, then word alignment.
+    - Confirm each lane's ID matches its expected position. This catches PCB lane swaps.
+    - Run a PRBS bit-error-rate test on every lane, using the PRBS generator before the serialiser, for long enough to trust the link (minutes, not milliseconds).
+    - Set link_up for each aligned lane.
+
+6. Configurable PLL (sample clock)
+
+    - Program the dividers for the desired sample rate in bank 29, and have the manager start the PLL.
+    - Check its frequency counter; then the manager ungates clk40m.
+    - Release the 40 MHz resets: encoders, local event handlers, the 40 MHz side of the register banks.
+
+7. Configuration
+
+    - Write NMAX and mode in bank 30, and masks in each local bank. Issue glb_reconfig and apply-mask.
+    - Read back the applied values (mask and configuration read-back), and check that cmd_busy and the pending flags clear and no rejection flags are set.
+
+8. Known-pattern data path
+
+    - On the one group with the fixed or counting test pattern, enable that block and start acquisition.
+    - Decode it on the Zynq and compare with the expected pattern word for word. This verifies the encoder, async FIFO, arbiter, packet builder, frame FIFO and link with data you can predict.
+    - Check the frame counter advances with no gaps, and that the event packets for enable and start appear, with correct timestamps.
+
+9. Real pixels, then stress
+
+    - Enable all lanes, start acquisition (global), and check that every lane delivers frames and the timestamps agree across lanes.
+    - Stress test: incompressible data or a high sample rate, to force overflows. Confirm each lane recovers by itself (event packets show the pause and resume, the sticky overflow flags set) and the link never drops.
+    - Recovery paths:
+        + disable and re-enable one lane;
+        + channel reset;
+        + a rate change through the configurable PLL;
+        + retrain one link while the others keep running.
+
+
+And for the sampling rate change, we would have the following sequences:
+
+1. Disable all lanes with the global enable (glb_enable low from the system manager), not 24 separate local writes.
+2. Wait until all 24 lanes are idle, using a timeout:
+    - blk_enabled = 0 and blk_busy = 0 for every lane (one read of LANE_SUMMARY);
+    - no command in flight (cmd_busy clear in each bank). A command left in flight while clk40m is stopped just waits, but starting from a quiet state is simpler to reason about.
+3. If the timeout expires, stop with a drain-timeout error. A lane that can't drain usually has a link problem, and changing the PLL won't fix it.
+4. Gate clk40m. The gate's enable must be synchronised to the clock it gates, and that synchroniser must be clocked by the ungated PLL output, so it keeps running while the gated clock is stopped. A clock-gating cell holds its enable in a latch clocked by that same clock; an enable arriving from refclk at an arbitrary moment could make that latch go metastable and glitch the clock.
+5. Disable the PLL, apply the new ratio, wait for it to settle. Since clk40m is already gated, whatever the PLL produces while it's changing never reaches the logic.
+6. Frequency check. Count the ungated PLL output against refclk over several windows, and require them all to be in range. If it fails, retry a set number of times, then stop with pll_cfg_ok = 0 and an error, leaving the clock gated.
+7. Ungate clk40m (the step that was missing), then wait a few clk40m cycles.
+8. Re-enable the lanes with glb_enable high. Each handler goes from DOWN back to IDLE and resumes. Each lane records BLK_ENABLE_T and sends its enable event, so the stream shows the pause around the rate change.
+9. Back to normal. Increment the configuration epoch, and record the new rate code where the host can read it.
