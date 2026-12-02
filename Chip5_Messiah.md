@@ -1418,13 +1418,13 @@ Also another detail with the clock gating:
 
 We should have the following structure for the clock gating:
 
-![]()
+![The physical gate level architecture for the clock gating](./img/Sync_and_clock_gating_physical_architecture_with_gates.png)
 
 This is because the gating signal needs to be synchronised to target clock domain.
 
 However, if we implement this simply with 2 flops, this may still create some glitch with the gated clock:
 
-![]()
+![We may produce glitchy clock waveform with this solution despite the synchronised gate signal](./img/Sync_and_clock_gating_solution_given_the_waveform_we_might_produce_glitchy_clock.png)
 
 So for this specific task, we should use the provided gating cells, in our case, we could use **GCKESN/P/T/F**
 
@@ -1504,3 +1504,72 @@ And for the sampling rate change, we would have the following sequences:
 7. Ungate clk40m (the step that was missing), then wait a few clk40m cycles.
 8. Re-enable the lanes with glb_enable high. Each handler goes from DOWN back to IDLE and resumes. Each lane records BLK_ENABLE_T and sends its enable event, so the stream shows the pause around the rate change.
 9. Back to normal. Increment the configuration epoch, and record the new rate code where the host can read it.
+
+## 2 Dec 2026
+
+**❗️PROBLEM: CHUNKY BROADCASTING BUSES AND READBACK BUSES**
+
+Since we will be having 24 blocks of channels, and each one operates around the AHB-lite like bus. I have been wondering how this would be actually laid out with our space given.
+
+If we do actually stick to the old solution, we should broadcast the following bus:
+
++ HADDR\[5:0\]
++ HWDATA\[15:0\]
++ HSEL\[23:0\]
++ HWRITE
+
+In total, 47 lines
+
+This would bring extra 24-bit hsel signal globally, which would only save 10-bit address line, which means we are adding extra 14-bit lines for global wiring.
+
+Additionally, when we read back from each bank, traditionally we shall mux these HRDATA back into one module and select one out of 24.
+
+So HRDATA\[15:0\] \[23:0\] will leave us at least 384 lines of data, if we actually do this, it will be huge and stupid.
+
+**SOLUTION 1: LOCALISE DECODING**
+
+So the trick to this would be: we still broadcast the actual 16-bit address, decoding should be finished locally inside the bank.
+
+This would mean that we would broadcast the following buses:
+
++ HADDR\[15:0\]
++ HWDATA\[15:0\]
+
+In total, 32 lines.
+
+Since decoding only happens inside the register bank, we need to leave the bank with a bank ID input:
+
+```verilog
+
+input   [4:0]   bank_id;
+
+wire HWRITE = HADDR [15];
+wire HSEL = (HADDR[14:10] == bank_id) | (HADDR[14:10] == 5'd27 && HWRITE); // module will be selected if current bank is selected or we are broadcasting and writing
+```
+
+This will localise the decoding process into each bank, while the master simply just broadcast the same address and data across all the banks.
+
+When the packet is meant for a specific bank, the bank will turn on the HSEL itself. 
+
+![AHB bus data tap combined with localised address decoding](./img/write_data_tap_and_localised_address_decoding.png)
+
+This will allow us to design the module once and duplicate it across the chip, the only catch is that we need to manually tie the `bank_id` for each bank.
+
+Notice also how this solution would still allow us to broadcast the same data to the same slot within each bank.
+
+
+**SOLUTION 2: DAISY CHAIN THE DATA READ**
+
+So instead of having them all back to one mux, we shall OR all the HRDATA from each bank back to the system manager.
+
+![a simple illustration of HRDATA daisy chain](./img/simple_illustration_of_the_readback_data_daisy_chain.png)
+
+This would work because when the bank is not read, it will simply spit out 16'h0000, which can be OR-ed back out if there is any other bank that would answer this read request.
+
+The biggest challenge here would be that the data will have to potentially cross the whole chip back to the AHB master in 1 refclk cycle, that is 50 ns.
+
+It may sound a little concerning, but should be doable.
+
+Another challenge would be with the layout design where we would need to include a feed through with each block, which shouldn't be difficult to do.
+
+
