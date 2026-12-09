@@ -1430,6 +1430,38 @@ So for this specific task, we should use the provided gating cells, in our case,
 
 so we may need to manually instantiate and lay them out.
 
+They should have the port as below:
+
+```
+E TE CK Q 
+```
+
+And they should be used as below:
+
+```verilog
+
+wire  gate_signal;
+reg gate_meta, gate_sync;
+wire gated_clock;
+
+
+always @(posedge target_clk or posedge rstn) begin
+    if (!rstn) begin
+        // reset
+        gate_meta <= 0;
+        gate_sync <=  0;
+    end
+    else begin
+        gate_meta <= gate_signal;
+        gate_sync <=  gate_meta;
+    end
+end
+
+
+GCKESN ICG_clkgate (.E(gate_sync), .TE(1'b0), .CK(target_clk), .Q(gated_clock));
+
+```
+
 
 ## 1 Dec 2026
 
@@ -1572,4 +1604,98 @@ It may sound a little concerning, but should be doable.
 
 Another challenge would be with the layout design where we would need to include a feed through with each block, which shouldn't be difficult to do.
 
+
+Okay, I had a quick touch up on the local event handler, and now it has pulled out the mask_pend signal and reconf_pend signal out to the channel register bank, so it can be logged and registered.
+
+
+## 3 Dec 2026
+
+After some planning with the whole chip layout, we realised the area left for the digital component is very limited.
+
+Especially if we need to include the master control, we may need to reduce the number of pixels, AGAIN to make it fit.
+
+![The chip layout design with just 5mm by 10mm trying to make every thing fit]()
+
+So it appears that for each digital component, we may only be able to have $1600 \miu m \times 1000 \miu m$ for it.
+
+So if we make the area a polygon then we could probably have more area like below:
+
+```
+                        1600
+        ------------------------------------
+        |                                  |
+        |                                  |
+        |                                  |
+        |                                  |
+        |                                  |
+        |                                  |   1000
+        |                                  |
+        |                                  |
+        |                                  |
+        |                                  |
+        |                                  |
+        |                                  |
+        |                                  |
+        |                                  |
+        |                 ------------------
+        |                 |      800
+        |                 |
+        |                 | 400
+        |                 |
+        |                 |
+        ------------------ 
+                800                            
+```
+
+
+I should now speed up the design for the downstream logic, which is now just the frame fifo, link manager and word to bytes tool box.
+
+
+## 7 Dec 2026
+
+I will now review the code from last implementation for our packet fifo link to see if there is any modifications needed.
+
+The code has now been revised, the link controller can now be retrained if there is reconnection needed.
+
+But the process goes as:
+
+1. signal link_up goes low
+2. controller switch back to training mode and keep on draining frame fifo (we are ditching all the data)
+3. host issues link_up again to resume the transmission when LVDS training is done
+
+It has also been pointed out to me that because I have the local register bank address 0x01 designed as
+
+```
+CTRL                [0] blk enable  [1] link up
+
+
+
+assign local_blk_enable = CTRL[0] & CTRL[1];
+```
+
+So when the link is lost, host issues SPI write to change CTRL\[1\] to 0, this would actually disable the local block directly.
+
+And it would be recommended to connect CTRL\[1\] to our link controller instead of giving a hardware level link up.
+
+
+## 8 Dec 2026
+
+I am now reviewing the simulation waveform for the link layer logic.
+
+From the look of it, the behaviour of the link controller has been fine, but I suppose we should expose the fifo status of the frame fifo.
+
+It occurred to me when I see the link controller is trying to drain the frame fifo while retrain the link.
+
+Would there be a case when the frame fifo is not entirely drained while link is trained and up again?
+
+Maybe...
+
+Therefore, we should add some minimum link training time so that when we are re-syncing, we could make sure it can drain the frame fifo completely.
+
+This would be at least 1024 cycles or give it a margin of 26 cycles say 1050 cycles, that is **14 us**.
+
+Another solution would be to add the FIFO status readable from the channel register bank and read the FIFO status before issuing the link up status.
+
+
+I will start running the synthesis now for the PKT_FIFO_LINK.
 
