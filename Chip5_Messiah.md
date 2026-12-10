@@ -1699,3 +1699,19 @@ Another solution would be to add the FIFO status readable from the channel regis
 
 I will start running the synthesis now for the PKT_FIFO_LINK.
 
+
+## 9 Dec 2026
+
+I have now finished the synthesis of this encapsulation of the packet frame fifo and link controller.
+
+I have also run a gate-level simulation to check if it still works with timing annotation.
+
+From what I can observe, the gate level simulation works out okay.
+
+The synthesis reported that the total area is **149183** with a total cell count of **229**.
+
+Coming up next, I will re-run the simulation of the data block where I shall include the channel register bank.
+
+In the meantime, I will also update the AHB-bus for each bank so that they are scalable and ready to be integrated.
+
+
