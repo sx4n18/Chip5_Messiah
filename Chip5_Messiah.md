@@ -1614,7 +1614,7 @@ After some planning with the whole chip layout, we realised the area left for th
 
 Especially if we need to include the master control, we may need to reduce the number of pixels, AGAIN to make it fit.
 
-![The chip layout design with just 5mm by 10mm trying to make every thing fit]()
+![The chip layout design with just 5mm by 10mm trying to make every thing fit](layout_of_the_intended_chip_design_with_5_by_20.png)
 
 So it appears that for each digital component, we may only be able to have $1600 \miu m \times 1000 \miu m$ for it.
 
@@ -1713,5 +1713,29 @@ The synthesis reported that the total area is **149183** with a total cell count
 Coming up next, I will re-run the simulation of the data block where I shall include the channel register bank.
 
 In the meantime, I will also update the AHB-bus for each bank so that they are scalable and ready to be integrated.
+
+
+## 10 Dec 2026
+
+I have debugged and finished the main code for a single channel where it is called
+
+It consists of the following blocks:
+
++ data block
++ channel register bank
++ packet fifo link, the down stream logic
+
+This block has also been modified to fit the scalable design and local decoding.
+
+I have also ran the synthesis for the block.
+
+And it appears that the estimate for the block would be **1,166,050**, by comparison, the reserved area counts up to **1,920,000**.
+
+So theoretically it should fit, but technically, it may not.
+
+I will try to do the place and route floor planning with it.
+
+
+
 
 
