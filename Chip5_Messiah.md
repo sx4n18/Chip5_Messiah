@@ -1737,5 +1737,22 @@ I will try to do the place and route floor planning with it.
 
 
 
+## 14 Dec 2026
 
+Now that I have done a preliminary synthesis, I could probably run a quick gate level simulation and see the behaviour before putting it to place and route.
+
+**BUT, THIS IS NOT THE FINAL VERSION OF RTL**
+
+The module itself is okay, but, there is still a lot more to do, for example, the FIFO status registers and also I forgot to add the 2FF synchroniser for GLB_ENABLE to 40mhz local event handler.
+
+
+and clearly in genus, if you load a database save from before, all the setup variables will not be available for you to use unless you set it up again.
+
+
+Now that I have set up the dont touch, the estimated area of the whole block is **1166372.518**, slightly bigger than **1,166,050**.
+
+
+I have now just imported the design and tried a quick floorplanning, and it seems the design might just fit.
+
+![The quick layout floorplan without routing shows the possibility of the design](./img/quick_layout_of_a_single_bank_tile_that_is_meant_to_be_duplicated.png)
 
