@@ -1614,7 +1614,7 @@ After some planning with the whole chip layout, we realised the area left for th
 
 Especially if we need to include the master control, we may need to reduce the number of pixels, AGAIN to make it fit.
 
-![The chip layout design with just 5mm by 10mm trying to make every thing fit](layout_of_the_intended_chip_design_with_5_by_20.png)
+![The chip layout design with just 5mm by 10mm trying to make every thing fit](./img/layout_of_the_intended_chip_design_with_5_by_20.png)
 
 So it appears that for each digital component, we may only be able to have $1600 \miu m \times 1000 \miu m$ for it.
 
@@ -1755,4 +1755,49 @@ Now that I have set up the dont touch, the estimated area of the whole block is 
 I have now just imported the design and tried a quick floorplanning, and it seems the design might just fit.
 
 ![The quick layout floorplan without routing shows the possibility of the design](./img/quick_layout_of_a_single_bank_tile_that_is_meant_to_be_duplicated.png)
+
+
+## 17 Dec 2026
+
+For the last couple of days, I have been trying to do some place and route for the single tile and made the hierarchical implementation.
+
+I have finished the channel register bank and the link side, now I will head to the data block.
+
+From the cell utilisation density, it seems the design will fit.
+
+But we just have to be careful with the placement and timing.
+
+There are a lot of metal 5, metal 6 routing across the memory IP, which is allowed, just not pretty. But to make everything fit and make routing possible, this is something we have to do.
+
+The most dense design is the data block, and the routing has been a little challenging, but it seems that there will be not much congestion if I allow the routing metal from 2 to 6. There will be some problem if I only allow the routing from 2 to 5 though.
+
+I have also finished the data block design, now I am trying to run a top routing, but because of the way the pins have been automatically assigned, the routing now needs to go over the committed partition. This has caused some routing errors.
+
+![The top level partition that did not end well due to some unreasonable pin assignments](./img/top_level_of_partition_that_did_not_end_well.png)
+
+I will see if we could fix this on the top reassembling. 
+
+From the timing report, it seems from the top level, there will be no setup or hold violations.
+
+And this is the final layout I got while putting them all together:
+
+![Final layout of the whole single tile design](./img/The_final_layout_of_the_whole_single_tile_partition_and_it_looks_there_is_still_room_to_optimise.png)
+
+
+**There are some issues I observed:**
+
+
+1. While I initially placed the design, there are some cells got pushed out of the design guide of the downstream logic PKT_FIFO_LINK, and it has caused the output pins BYTE to be routed in a weird way.
+
+![The squeezed out cells outside the design guide](./img/squeezed_out_cells_from_outside_the_design_guide_of_PKT_FIFO_LINK.png)
+
+With a quick look, it can be confirmed it is a buffer cell, the reason why it is here it likely due to a load or output delay requirement from the SDC constraint. 
+
+This explains why the cell has the input from inside the design guide, and eventually connected to the output port.
+
+2. The cells needed for channel register bank and pkt fifo link are particularly small, so essentially, they can be allocated with less pace for place and route.
+
+3. The pin assignment with the individual partition may not fully agree with RTL using hierarchical approach, it is therefore best to check the pins assigned before committing the partition.
+
+4. Channel register bank will need more space for routing, leave more space for it between this reg bank and data block.
 
